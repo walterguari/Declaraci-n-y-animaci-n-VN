@@ -757,7 +757,7 @@ try:
                 st.warning("⚠️ No se detectó ninguna de las columnas solicitadas.")
 
     # ---------------------------------------------------------
-    # PESTAÑA 4: ANÁLISIS DE TIEMPOS (STEPPER HORIZONTAL CORPORATIVO + INTERACTIVO)
+    # PESTAÑA 4: ANÁLISIS DE TIEMPOS (ENTREGAS A PARTIR DE 2026 + STEPPER CORPORATIVO)
     # ---------------------------------------------------------
     with tab_tiempos:
         st.header("⏱️ Análisis de Tiempos")
@@ -803,31 +803,42 @@ try:
 
         st.divider()
 
-        # 2. PANEL DE CONTROL DE GERENCIA (ÚNICAMENTE FILTROS DE AÑO, MES Y MARCA)
-        st.write("### 🎯 Panel de Control de Tiempos por Línea de Tiempo")
-        st.caption("Se analizan exclusivamente **Venta Tradicional (T)** y **Plan de Ahorro (PDA)**. Operaciones de Mayorista y Autopatentado quedan excluidas.")
+        # 2. PANEL DE CONTROL DE GERENCIA (ÚNICAMENTE ENTREGAS A PARTIR DE 2026: AÑO, MES Y MARCA)
+        st.write("### 🎯 Panel de Control de Tiempos por Línea de Tiempo (Entregas desde 2026)")
+        st.caption("Se analizan exclusivamente clientes con **Fecha de entrega a partir del 01/01/2026** en **Venta Tradicional (T)** y **Plan de Ahorro (PDA)**. Operaciones de Mayorista y Autopatentado quedan excluidas.")
 
-        y_entrega = df["Fecha de confirmacion de entrega"].dt.year.dropna().unique() if "Fecha de confirmacion de entrega" in df.columns else []
-        años_limpios_entrega = sorted([int(a) for a in y_entrega if pd.notna(a)], reverse=True)
-        marcas_disponibles = sorted(df["Marca"].dropna().astype(str).str.strip().unique()) if "Marca" in df.columns else []
+        if "Fecha de confirmacion de entrega" in df.columns:
+            df_t_base = df[
+                df["Fecha de confirmacion de entrega"].notna() &
+                (df["Fecha de confirmacion de entrega"] >= pd.Timestamp("2026-01-01"))
+            ].copy()
+        else:
+            df_t_base = pd.DataFrame()
+            st.error("❌ No se encontró la columna 'Fecha de confirmacion de entrega' en la planilla.")
+
+        y_entrega = df_t_base["Fecha de confirmacion de entrega"].dt.year.dropna().unique() if not df_t_base.empty else []
+        años_limpios_entrega = sorted([int(a) for a in y_entrega if pd.notna(a) and int(a) >= 2026], reverse=True)
+        if not años_limpios_entrega:
+            años_limpios_entrega = [2026]
+
+        opciones_anio_panel = años_limpios_entrega if len(años_limpios_entrega) == 1 else ["Todos (2026+)"] + años_limpios_entrega
+        marcas_disponibles = sorted(df_t_base["Marca"].dropna().astype(str).str.strip().unique()) if ("Marca" in df_t_base.columns and not df_t_base.empty) else []
 
         col_filtro_y, col_filtro_m, col_filtro_mar = st.columns([1, 1.5, 2])
 
-        año_panel = col_filtro_y.selectbox("📅 Seleccione Año (Entrega):", ["Todos"] + años_limpios_entrega, key="año_panel_tiempos")
+        año_panel = col_filtro_y.selectbox("📅 Seleccione Año (Entrega):", opciones_anio_panel, key="año_panel_tiempos")
         mes_panel = col_filtro_m.selectbox("📅 Seleccione Mes (Entrega):", ["Todos"] + list(MESES_TIEMPOS.values()), key="mes_panel_tiempos")
         marca_panel = col_filtro_mar.multiselect("🏷️ Seleccione Marca:", options=marcas_disponibles, placeholder="Todas las marcas...", key="marca_panel_tiempos")
 
-        df_t_base = df.copy()
-
-        if "Fecha de confirmacion de entrega" in df_t_base.columns:
-            if año_panel != "Todos":
+        if not df_t_base.empty:
+            if año_panel != "Todos (2026+)":
                 df_t_base = df_t_base[df_t_base["Fecha de confirmacion de entrega"].dt.year == int(año_panel)]
             if mes_panel != "Todos":
                 mes_num_reves = {v: k for k, v in MESES_TIEMPOS.items()}
                 df_t_base = df_t_base[df_t_base["Fecha de confirmacion de entrega"].dt.month == mes_num_reves[mes_panel]]
 
-        if "Marca" in df_t_base.columns and len(marca_panel) > 0:
-            df_t_base = df_t_base[df_t_base["Marca"].astype(str).str.strip().isin(marca_panel)]
+            if "Marca" in df_t_base.columns and len(marca_panel) > 0:
+                df_t_base = df_t_base[df_t_base["Marca"].astype(str).str.strip().isin(marca_panel)]
 
         # 3. FUNCIONES DE CÁLCULO DE DÍAS HÁBILES (LUNES A VIERNES)
         def calcular_dias_habiles(start, end):
@@ -883,7 +894,6 @@ try:
                 status_txt = html.escape(str(nodo["status_txt"]))
                 tooltip_txt = html.escape(str(nodo["tooltip"]))
 
-                # Estilos del círculo y estado según cumplimiento
                 if estado == "ok":
                     circulo_style = "background:#1e3a5f; border:2px solid #1e3a5f; color:#ffffff;"
                     icono_circulo = "&#10003;"  # ✓
@@ -900,7 +910,6 @@ try:
                     status_color = "#64748b"
                     top_val_color = "#64748b"
 
-                # Líneas conectoras izquierda y derecha
                 prev_activo = (i > 0 and nodos[i - 1]["estado"] != "pendiente")
                 curr_activo = (estado != "pendiente")
                 color_izq = "#1e3a5f" if (prev_activo and curr_activo) else "#cbd5e1"
@@ -917,7 +926,6 @@ try:
                     f'background:{color_der}; transform:translateY(-50%); z-index:1;"></div>'
                 ) if i < n - 1 else ""
 
-                # Bloque superior (Valor + subetiqueta + conector vertical hacia el nodo)
                 bloque_top = (
                     f'<div style="height:56px; display:flex; flex-direction:column; align-items:center; '
                     f'justify-content:flex-end; text-align:center; padding:0 4px;">'
@@ -928,7 +936,6 @@ try:
                     f'</div>'
                 )
 
-                # Fila del círculo con línea conectora
                 fila_circulo = (
                     f'<div style="position:relative; width:100%; height:38px; display:flex; '
                     f'align-items:center; justify-content:center;">'
@@ -941,7 +948,6 @@ try:
                     f'</div>'
                 )
 
-                # Bloque inferior (Título del tramo + detalle + estado en mayúsculas)
                 bloque_bottom = (
                     f'<div style="padding:10px 8px 4px 8px; text-align:center;">'
                     f'<div style="font-size:12px; font-weight:700; color:#0f172a; line-height:1.3;">{titulo_nodo}</div>'
@@ -1072,7 +1078,7 @@ try:
         # 6. FUNCIÓN REUTILIZABLE PARA RENDERIZAR CADA TABLERO DE CANAL
         def renderizar_tablero_canal(df_canal, sla_config, prefijo_key, es_tradicional):
             if df_canal.empty:
-                st.info("No hay operaciones registradas para este canal con los filtros seleccionados.")
+                st.info("No hay entregas registradas a partir de 2026 para este canal con los filtros seleccionados.")
                 return
 
             df_c = df_canal.copy()
@@ -1138,7 +1144,7 @@ try:
                     armar_nodo_promedio("Lead Time Total", "Lead Time Total", "FF ➔ Conf. Entrega", sla_config["Lead Time Total"]["sla"])
                 ]
                 renderizar_linea_tiempo_horizontal(
-                    titulo_izq="CANAL TRADICIONAL (T) — PROMEDIO DEL CICLO",
+                    titulo_izq="CANAL TRADICIONAL (T) — PROMEDIO DEL CICLO (ENTREGAS 2026+)",
                     badge_der=f"Tradicional | {len(df_c)} unidades",
                     nodos=nodos_tl
                 )
@@ -1150,7 +1156,7 @@ try:
                     armar_nodo_promedio("Lead Time Total", "Lead Time Total", "FPP ➔ Conf. Entrega", sla_config["Lead Time Total"]["sla"])
                 ]
                 renderizar_linea_tiempo_horizontal(
-                    titulo_izq="PLAN DE AHORRO (PDA) — PROMEDIO DEL CICLO",
+                    titulo_izq="PLAN DE AHORRO (PDA) — PROMEDIO DEL CICLO (ENTREGAS 2026+)",
                     badge_der=f"Plan de Ahorro | {len(df_c)} unidades",
                     nodos=nodos_tl
                 )
@@ -1294,8 +1300,8 @@ try:
             # --- RESERVAMOS ESPACIO PARA EL SEGUIMIENTO INDIVIDUAL DEL CLIENTE SELECCIONADO ---
             contenedor_cliente = st.container()
 
-            # --- D. MATRIZ DE AUDITORÍA OPERATIVA (CON SELECCIÓN DE CLIENTE) ---
-            st.write("### 📋 Matriz de Auditoría Operativa (Rojo = SLA Incumplido)")
+            # --- D. MATRIZ DE AUDITORÍA OPERATIVA (SOLO ENTREGAS DESDE 2026 CON SELECCIÓN DE CLIENTE) ---
+            st.write("### 📋 Matriz de Auditoría Operativa — Entregas desde 2026 (Rojo = SLA Incumplido)")
 
             df_kpi_mostrar = df_kpi.copy()
             filtros_activos = []
@@ -1316,14 +1322,16 @@ try:
 
             if not df_kpi_mostrar.empty:
                 df_kpi_mostrar = df_kpi_mostrar.sort_values(by=col_kpi, ascending=False).reset_index(drop=True)
+                df_kpi_mostrar["Fecha_Entrega_Fmt"] = df_kpi_mostrar["Fecha de confirmacion de entrega"].dt.strftime("%d/%m/%Y")
 
-                cols_id = ["Vendedor", "Cliente", "Marca", "Chasis", "Auditoría Carga Legajo"]
+                cols_id = ["Vendedor", "Cliente", "Marca", "Chasis", "Fecha_Entrega_Fmt", "Auditoría Carga Legajo"]
                 cols_metricas = list(sla_config.keys())
                 cols_ok = [c for c in cols_id + cols_metricas if c in df_kpi_mostrar.columns]
 
                 mapeo_columnas_tabla = {c_name: c_data["label"] for c_name, c_data in sla_config.items()}
                 mapeo_columnas_tabla["Auditoría Carga Legajo"] = "Estado de Carga"
                 mapeo_columnas_tabla["Vendedor"] = "Asesor"
+                mapeo_columnas_tabla["Fecha_Entrega_Fmt"] = "Fecha Entrega"
                 df_kpi_renombrado = df_kpi_mostrar[cols_ok].rename(columns=mapeo_columnas_tabla)
 
                 label_lead_total = sla_config["Lead Time Total"]["label"]
@@ -1359,7 +1367,8 @@ try:
 
                 cols_numericas_formato = [c for c in df_kpi_renombrado.columns if c in [d["label"] for d in sla_config.values()]]
                 df_estilizado = df_kpi_renombrado.style.apply(resaltar_demoras_canal, axis=1).format(
-                    lambda x: f"{int(round(x))}" if pd.notna(x) else "-",
+                    "{:.0f}",
+                    na_rep="-",
                     subset=cols_numericas_formato
                 )
 
@@ -1504,7 +1513,7 @@ try:
             else:
                 st.warning("Selecciona otro mes, tramo o limpiá los filtros del gráfico. No hay datos para mostrar en la matriz.")
 
-        # 7. SEGMENTACIÓN EXCLUSIVA DE CANALES (SOLO TRADICIONAL Y PLAN DE AHORRO)
+        # 7. SEGMENTACIÓN EXCLUSIVA DE CANALES (SOLO TRADICIONAL Y PLAN DE AHORRO — ENTREGAS DESDE 2026)
         if "Canal de Venta" in df_t_base.columns and not df_t_base.empty:
             canal_norm = df_t_base["Canal de Venta"].fillna("").astype(str).str.strip().str.upper()
 
@@ -1525,7 +1534,7 @@ try:
             with subtab_pda:
                 renderizar_tablero_canal(df_pda, SLA_CONFIG_PDA, prefijo_key="pda", es_tradicional=False)
         else:
-            st.info("No hay datos disponibles o falta la columna 'Canal de Venta' para separar Tradicional y Plan de Ahorro.")
+            st.info("No hay entregas registradas a partir de 2026 o falta la columna 'Canal de Venta' para separar Tradicional y Plan de Ahorro.")
 
 except Exception as e:
     st.error(f"❌ Ocurrió un error al cargar o procesar los datos: {e}")
