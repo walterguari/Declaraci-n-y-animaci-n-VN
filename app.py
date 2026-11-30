@@ -757,7 +757,7 @@ try:
                 st.warning("⚠️ No se detectó ninguna de las columnas solicitadas.")
 
     # ---------------------------------------------------------
-    # PESTAÑA 4: ANÁLISIS DE TIEMPOS (ENTREGAS A PARTIR DE 2026 + STEPPER CORPORATIVO)
+    # PESTAÑA 4: ANÁLISIS DE TIEMPOS (ENTREGAS 2026+ · GRÁFICOS INTERACTIVOS)
     # ---------------------------------------------------------
     with tab_tiempos:
         st.header("⏱️ Análisis de Tiempos")
@@ -881,7 +881,7 @@ try:
                 top_val = html.escape(str(nodo["top_val"]))
                 top_sub = html.escape(str(nodo["top_sub"]))
                 titulo_nodo = html.escape(str(nodo["titulo"]))
-                detalle_html = nodo["detalle_html"]  # Permite <br> y <b> controlados
+                detalle_html = nodo["detalle_html"]
                 status_txt = html.escape(str(nodo["status_txt"]))
                 tooltip_txt = html.escape(str(nodo["tooltip"]))
 
@@ -975,7 +975,7 @@ try:
 
             st.html(html_final)
 
-        # 5. CONFIGURACIONES DE LÍNEA DE TIEMPO POR CANAL (CON NUEVOS NOMBRES)
+        # 5. CONFIGURACIONES DE LÍNEA DE TIEMPO POR CANAL
         SLA_CONFIG_T = {
             "T. Adm desde FF": {
                 "sla": 2, "icon": "🧾",
@@ -1071,6 +1071,12 @@ try:
             if df_canal.empty:
                 st.info("No hay entregas registradas a partir de 2026 para este canal con los filtros seleccionados.")
                 return
+
+            # Contador de reinicio para limpiar selecciones de los gráficos
+            reset_key = f"reset_graf_{prefijo_key}"
+            if reset_key not in st.session_state:
+                st.session_state[reset_key] = 0
+            reset_id = st.session_state[reset_key]
 
             df_c = df_canal.copy()
 
@@ -1183,12 +1189,12 @@ try:
 
             st.info(f"ℹ️ **¿Qué calcula este tramo?** {desc_actual}")
 
-            # --- C. DASHBOARD GERENCIAL INTERACTIVO (HOVER + CLIC PARA FILTRAR) ---
+            # --- C. DASHBOARD GERENCIAL INTERACTIVO (CLIC DIRECTO EN BARRAS ➔ MATRIZ) ---
             st.write(f"#### Análisis Detallado: **{sla_config[col_kpi]['label']}** (Objetivo: {sla_actual} días)")
 
             df_kpi = df_c[df_c[col_kpi].notna()].copy()
-            status_click = None
-            marca_click = None
+            statuses_click = []
+            marcas_click = []
 
             if not df_kpi.empty:
                 df_kpi["Status SLA"] = np.where(df_kpi[col_kpi] <= sla_actual, "✅ En Término", "🚨 Demorado")
@@ -1200,42 +1206,69 @@ try:
 
                 col_chart1, col_chart2 = st.columns(2)
 
-                # --- Gráfico 1: Tasa de Cumplimiento (Donut Interactivo) ---
+                # --- Gráfico 1: Tasa de Cumplimiento (Barras Horizontales Interactivas) ---
+                total_kpi = len(df_kpi)
+                orden_estados = ["🚨 Demorado", "✅ En Término"]
                 res_sla_list = []
-                for status_val, grp in df_kpi.groupby("Status SLA"):
-                    prom_grp = grp[col_kpi].mean()
-                    top_clis = grp.sort_values(by=col_kpi, ascending=False).head(3)
-                    txt_clis = "<br>".join([f"• {str(r.get('Cliente', '-'))[:28]}: <b>{int(round(r[col_kpi]))}d</b>" for _, r in top_clis.iterrows()])
-                    detalle_h = f"Promedio del grupo: <b>{prom_grp:.1f} días</b><br><br><b>Casos destacados:</b><br>{txt_clis}"
-                    res_sla_list.append({"Status": status_val, "Cantidad": len(grp), "Detalle_Hover": detalle_h})
+
+                for status_val in orden_estados:
+                    grp = df_kpi[df_kpi["Status SLA"] == status_val]
+                    if not grp.empty:
+                        prom_grp = grp[col_kpi].mean()
+                        pct_grp = (len(grp) / total_kpi) * 100
+                        top_clis = grp.sort_values(by=col_kpi, ascending=False).head(3)
+                        txt_clis = "<br>".join([f"• {str(r.get('Cliente', '-'))[:28]}: <b>{int(round(r[col_kpi]))}d</b>" for _, r in top_clis.iterrows()])
+                        detalle_h = f"Participación: <b>{pct_grp:.1f}%</b><br>Promedio del grupo: <b>{prom_grp:.1f} días</b><br><br><b>Casos destacados:</b><br>{txt_clis}"
+                        res_sla_list.append({
+                            "Status": status_val,
+                            "Cantidad": len(grp),
+                            "Texto_Barra": f"{len(grp)} unid. ({pct_grp:.1f}%)",
+                            "Detalle_Hover": detalle_h
+                        })
 
                 conteo_sla = pd.DataFrame(res_sla_list)
                 colores_sla = {"✅ En Término": "#2ecc71", "🚨 Demorado": "#e74c3c"}
+                max_x_sla = conteo_sla["Cantidad"].max() * 1.32 if not conteo_sla.empty else 10
 
-                fig_donut = go.Figure(data=[go.Pie(
-                    labels=conteo_sla["Status"],
-                    values=conteo_sla["Cantidad"],
-                    hole=0.5,
-                    marker=dict(colors=[colores_sla.get(s, "#95a5a6") for s in conteo_sla["Status"]]),
-                    textinfo="percent+value",
+                fig_estado = go.Figure(data=[go.Bar(
+                    y=conteo_sla["Status"],
+                    x=conteo_sla["Cantidad"],
+                    orientation="h",
+                    marker=dict(color=[colores_sla.get(s, "#95a5a6") for s in conteo_sla["Status"]]),
+                    text=conteo_sla["Texto_Barra"],
+                    textposition="outside",
+                    cliponaxis=False,
                     customdata=conteo_sla["Detalle_Hover"],
-                    hovertemplate="<b>%{label}</b><br>Unidades: <b>%{value}</b> (%{percent})<br>%{customdata}<extra></extra>"
+                    hovertemplate="<b>%{y}</b><br>Unidades: <b>%{x}</b><br>%{customdata}<extra></extra>"
                 )])
-                fig_donut.update_layout(
-                    title="Tasa de Cumplimiento (💡 Clic para filtrar tabla)",
-                    height=330, margin=dict(t=45, b=10, l=10, r=10),
+                fig_estado.update_layout(
+                    title="Tasa de Cumplimiento (💡 Clic en una barra para marcar en la matriz)",
+                    height=330,
+                    margin=dict(t=45, b=20, l=10, r=25),
+                    xaxis=dict(title="Unidades", range=[0, max_x_sla]),
+                    yaxis_title="",
+                    showlegend=False,
+                    clickmode="event+select",
                     template="plotly_white"
                 )
-                evento_donut = col_chart1.plotly_chart(fig_donut, use_container_width=True, on_select="rerun", key=f"g_donut_{prefijo_key}")
-                if evento_donut and "selection" in evento_donut and evento_donut["selection"]["points"]:
-                    pt_d = evento_donut["selection"]["points"][0]
-                    status_click = pt_d.get("label")
-                    if not status_click and "point_number" in pt_d:
-                        idx_pt = pt_d["point_number"]
-                        if 0 <= idx_pt < len(conteo_sla):
-                            status_click = conteo_sla.iloc[idx_pt]["Status"]
+                evento_estado = col_chart1.plotly_chart(
+                    fig_estado,
+                    use_container_width=True,
+                    on_select="rerun",
+                    selection_mode="points",
+                    key=f"g_estado_{prefijo_key}_{reset_id}"
+                )
+                if evento_estado and "selection" in evento_estado and evento_estado["selection"]["points"]:
+                    for pt in evento_estado["selection"]["points"]:
+                        val_y = pt.get("y")
+                        if not val_y:
+                            idx_pt = pt.get("point_index", pt.get("point_number"))
+                            if idx_pt is not None and 0 <= idx_pt < len(conteo_sla):
+                                val_y = conteo_sla.iloc[idx_pt]["Status"]
+                        if val_y and val_y not in statuses_click:
+                            statuses_click.append(val_y)
 
-                # --- Gráfico 2: Comparativa por Marca (Barras Interactivas) ---
+                # --- Gráfico 2: Comparativa por Marca (Barras Verticales Interactivas) ---
                 res_marca_list = []
                 for m_val, grp in df_kpi.groupby("Marca_Lim"):
                     prom_m = grp[col_kpi].mean()
@@ -1251,71 +1284,134 @@ try:
                     })
 
                 promedios_marca = pd.DataFrame(res_marca_list)
-                fig_bar = px.bar(
-                    promedios_marca, x="Marca_Lim", y="Promedio", text_auto=".1f",
-                    custom_data=["Unidades", "Pct_OK", "Peor_Caso"],
-                    title="Promedio por Marca (💡 Clic para filtrar tabla)",
-                    color="Marca_Lim",
-                    color_discrete_map={"Peugeot": "#1e3d59", "Citroën": "#ff6e40", "Otra": "#b0bec5"},
-                    template="plotly_white"
-                )
-                fig_bar.update_traces(
+                colores_marca = {"Peugeot": "#1e3d59", "Citroën": "#ff6e40", "Otra": "#b0bec5"}
+                max_y_marca = max(promedios_marca["Promedio"].max(), sla_actual) * 1.22 if not promedios_marca.empty else 10
+
+                fig_bar = go.Figure(data=[go.Bar(
+                    x=promedios_marca["Marca_Lim"],
+                    y=promedios_marca["Promedio"],
+                    marker=dict(color=[colores_marca.get(m, "#b0bec5") for m in promedios_marca["Marca_Lim"]]),
+                    text=[f"{v:.1f}" for v in promedios_marca["Promedio"]],
+                    textposition="outside",
+                    cliponaxis=False,
+                    customdata=np.stack((promedios_marca["Unidades"], promedios_marca["Pct_OK"], promedios_marca["Peor_Caso"]), axis=-1),
                     hovertemplate=(
                         "<b>%{x}</b><br>"
                         "Promedio: <b>%{y:.1f} días hábiles</b><br>"
-                        "Objetivo SLA: " + f"{sla_actual} días<br>"
+                        f"Objetivo SLA: {sla_actual} días<br>"
                         "Unidades: <b>%{customdata[0]}</b> | En término: <b>%{customdata[1]:.1f}%</b><br>"
                         "Mayor demora: %{customdata[2]}<extra></extra>"
                     )
-                )
+                )])
                 fig_bar.add_hline(y=sla_actual, line_dash="dot", line_color="red", annotation_text="Objetivo SLA")
-                fig_bar.update_layout(height=330, margin=dict(t=45, b=10, l=10, r=10), showlegend=False, xaxis_title="", yaxis_title="Días Hábiles")
-                evento_bar = col_chart2.plotly_chart(fig_bar, use_container_width=True, on_select="rerun", key=f"g_bar_{prefijo_key}")
+                fig_bar.update_layout(
+                    title="Promedio por Marca (💡 Clic en una barra para marcar en la matriz)",
+                    height=330,
+                    margin=dict(t=45, b=10, l=10, r=10),
+                    showlegend=False,
+                    xaxis_title="",
+                    yaxis=dict(title="Días Hábiles", range=[0, max_y_marca]),
+                    clickmode="event+select",
+                    template="plotly_white"
+                )
+                evento_bar = col_chart2.plotly_chart(
+                    fig_bar,
+                    use_container_width=True,
+                    on_select="rerun",
+                    selection_mode="points",
+                    key=f"g_bar_{prefijo_key}_{reset_id}"
+                )
                 if evento_bar and "selection" in evento_bar and evento_bar["selection"]["points"]:
-                    marca_click = evento_bar["selection"]["points"][0].get("x")
+                    for pt in evento_bar["selection"]["points"]:
+                        val_x = pt.get("x")
+                        if not val_x:
+                            idx_pt = pt.get("point_index", pt.get("point_number"))
+                            if idx_pt is not None and 0 <= idx_pt < len(promedios_marca):
+                                val_x = promedios_marca.iloc[idx_pt]["Marca_Lim"]
+                        if val_x and val_x not in marcas_click:
+                            marcas_click.append(val_x)
             else:
                 st.info("No hay registros suficientes para graficar este KPI en el período seleccionado.")
 
             # --- RESERVAMOS ESPACIO PARA EL SEGUIMIENTO INDIVIDUAL DEL CLIENTE SELECCIONADO ---
             contenedor_cliente = st.container()
 
-            # --- D. MATRIZ DE AUDITORÍA OPERATIVA (SOLO ENTREGAS DESDE 2026 CON SELECCIÓN DE CLIENTE) ---
+            # --- D. MATRIZ DE AUDITORÍA OPERATIVA (ENTREGAS 2026+ · FILTRADO/RESALTADO DESDE GRÁFICOS) ---
             st.write("### 📋 Matriz de Auditoría Operativa — Entregas desde 2026 (Rojo = SLA Incumplido)")
 
-            df_kpi_mostrar = df_kpi.copy()
+            df_kpi_base = df_kpi.sort_values(by=col_kpi, ascending=False).reset_index(drop=True)
+            mask_seleccion = pd.Series(True, index=df_kpi_base.index)
             filtros_activos = []
-            if status_click:
-                df_kpi_mostrar = df_kpi_mostrar[df_kpi_mostrar["Status SLA"] == status_click]
-                filtros_activos.append(f"Estado: **{status_click}**")
-            if marca_click:
-                df_kpi_mostrar = df_kpi_mostrar[df_kpi_mostrar["Marca_Lim"] == marca_click]
-                filtros_activos.append(f"Marca: **{marca_click}**")
 
-            c_info_f, c_btn_f = st.columns([4, 1])
-            if filtros_activos:
-                c_info_f.info(f"🔎 Filtrando matriz desde gráficos ➔ {' | '.join(filtros_activos)} ({len(df_kpi_mostrar)} unid.)")
+            if statuses_click:
+                mask_seleccion &= df_kpi_base["Status SLA"].isin(statuses_click)
+                filtros_activos.append(f"Estado: **{' / '.join(statuses_click)}**")
+            if marcas_click:
+                mask_seleccion &= df_kpi_base["Marca_Lim"].isin(marcas_click)
+                filtros_activos.append(f"Marca: **{' / '.join(marcas_click)}**")
+
+            hay_seleccion_graf = len(filtros_activos) > 0
+
+            if hay_seleccion_graf:
+                c_info_f, c_modo_f, c_btn_f = st.columns([3.2, 1.8, 1])
+                solo_filtrados = c_modo_f.toggle(
+                    "Filtrar filas en matriz",
+                    value=True,
+                    help="Activado: deja solo los clientes que cumplen la condición. Desactivado: muestra todos y resalta los seleccionados.",
+                    key=f"toggle_modo_{prefijo_key}"
+                )
+                cant_match = int(mask_seleccion.sum())
+                accion_txt = "Mostrando" if solo_filtrados else "Marcando"
+                c_info_f.info(f"🔎 {accion_txt} **{cant_match} unid.** desde gráficos ➔ {' | '.join(filtros_activos)}")
                 if c_btn_f.button("❌ Limpiar filtros", key=f"btn_limpiar_{prefijo_key}", use_container_width=True):
+                    st.session_state[reset_key] += 1
                     st.rerun()
             else:
-                c_info_f.caption("💡 **Tip interactivo:** Hacé clic en el casillero izquierdo de cualquier fila para ver arriba la línea de tiempo y fechas exactas de ese cliente.")
+                solo_filtrados = True
+                st.caption("💡 **Tip interactivo:** Hacé clic en **🚨 Demorado**, **✅ En Término** o en una **Marca** arriba para marcar/filtrar automáticamente la matriz. Tildá el casillero izquierdo de un cliente para ver su línea de tiempo.")
+
+            if hay_seleccion_graf and solo_filtrados:
+                df_kpi_mostrar = df_kpi_base[mask_seleccion].reset_index(drop=True)
+                indices_resaltados = set()
+            else:
+                df_kpi_mostrar = df_kpi_base.copy()
+                indices_resaltados = set(df_kpi_mostrar.index[mask_seleccion]) if hay_seleccion_graf else set()
 
             if not df_kpi_mostrar.empty:
-                df_kpi_mostrar = df_kpi_mostrar.sort_values(by=col_kpi, ascending=False).reset_index(drop=True)
                 df_kpi_mostrar["Fecha_Entrega_Fmt"] = df_kpi_mostrar["Fecha de confirmacion de entrega"].dt.strftime("%d/%m/%Y")
 
-                cols_id = ["Vendedor", "Cliente", "Marca", "Chasis", "Fecha_Entrega_Fmt"]
+                cols_id = ["Vendedor", "Cliente", "Marca", "Chasis", "Fecha_Entrega_Fmt", "Status SLA"]
                 cols_metricas = list(sla_config.keys())
                 cols_ok = [c for c in cols_id + cols_metricas if c in df_kpi_mostrar.columns]
 
                 mapeo_columnas_tabla = {c_name: c_data["label"] for c_name, c_data in sla_config.items()}
                 mapeo_columnas_tabla["Vendedor"] = "Asesor"
                 mapeo_columnas_tabla["Fecha_Entrega_Fmt"] = "Fecha Entrega"
+                mapeo_columnas_tabla["Status SLA"] = "Estado SLA"
                 df_kpi_renombrado = df_kpi_mostrar[cols_ok].rename(columns=mapeo_columnas_tabla)
 
                 label_lead_total = sla_config["Lead Time Total"]["label"]
+                cols_id_renombradas = {"Asesor", "Cliente", "Marca", "Chasis", "Fecha Entrega"}
 
                 def resaltar_demoras_canal(row):
                     estilos = [''] * len(row)
+                    es_fila_marcada = row.name in indices_resaltados
+
+                    # Resaltado de identificación cuando está en modo "solo resaltar" (toggle desactivado)
+                    if es_fila_marcada:
+                        for col_i in cols_id_renombradas:
+                            if col_i in row.index:
+                                idx_i = row.index.get_loc(col_i)
+                                estilos[idx_i] = 'background-color: #fef08a; color: #111827; font-weight: bold;'
+
+                    # Estilo de la columna Estado SLA
+                    if "Estado SLA" in row.index:
+                        idx_st = row.index.get_loc("Estado SLA")
+                        val_st = str(row["Estado SLA"])
+                        if "Demorado" in val_st:
+                            estilos[idx_st] = 'background-color: #ffcccc; color: #990000; font-weight: bold;'
+                        elif "En Término" in val_st:
+                            estilos[idx_st] = 'background-color: #ccffcc; color: #006600; font-weight: bold;'
 
                     for c_name, c_data in sla_config.items():
                         col_renombrada = c_data["label"]
@@ -1480,7 +1576,7 @@ try:
                                 st.plotly_chart(fig_cli, use_container_width=True, key=f"g_cliente_{prefijo_key}")
                             st.divider()
             else:
-                st.warning("Selecciona otro mes, tramo o limpiá los filtros del gráfico. No hay datos para mostrar en la matriz.")
+                st.warning("No hay unidades que coincidan con la selección actual. Hacé clic en '❌ Limpiar filtros' o elegí otro período.")
 
         # 7. SEGMENTACIÓN EXCLUSIVA DE CANALES (SOLO TRADICIONAL Y PLAN DE AHORRO — ENTREGAS DESDE 2026)
         if "Canal de Venta" in df_t_base.columns and not df_t_base.empty:
