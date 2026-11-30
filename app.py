@@ -859,15 +859,6 @@ try:
                     return max(0, len(pd.bdate_range(e, s)) - 1)
             except: return np.nan
 
-        def auditar_carga_administrativa(start, end):
-            if pd.isna(start) or pd.isna(end): return "Sin datos"
-            try:
-                s, e = pd.to_datetime(start), pd.to_datetime(end)
-                if s == e: return "⚡ En el día"
-                elif s < e: return "✅ Normal"
-                else: return "🚨 Carga Atrasada"
-            except: return "Sin datos"
-
         def fmt_fecha_corta(val):
             if pd.isna(val): return "Sin fecha"
             try:
@@ -996,7 +987,7 @@ try:
                 "sla": 2, "icon": "📁",
                 "label": "Tiempo de Administración después de la Fecha de Preparación de Pedido",
                 "f_ini": "Fecha de Pedido de Preparación", "f_fin": "Fecha que el Gestor Retira Doc",
-                "desc": "Mide los días hábiles entre la Fecha de Pedido de Preparación (FPP) y el Retiro de Documentación (FGRD). Si FPP es posterior a FGRD, mide los días de atraso de carga."
+                "desc": "Mide los días hábiles entre la Fecha de Pedido de Preparación (FPP) y el Retiro de Documentación (FGRD)."
             },
             "T. Adm Total": {
                 "sla": 4, "icon": "🗂️",
@@ -1041,7 +1032,7 @@ try:
                 "sla": 2, "icon": "📁",
                 "label": "Tiempo de Administración después de la Fecha de Preparación de Pedido",
                 "f_ini": "Fecha de Pedido de Preparación", "f_fin": "Fecha que el Gestor Retira Doc",
-                "desc": "Mide los días hábiles entre la Fecha de Pedido de Preparación (FPP) y el Retiro de Documentación (FGRD). Si FPP es posterior a FGRD, mide los días de atraso de carga."
+                "desc": "Mide los días hábiles entre la Fecha de Pedido de Preparación (FPP) y el Retiro de Documentación (FGRD)."
             },
             "Días Inscripción": {
                 "sla": 1, "icon": "📝",
@@ -1085,7 +1076,6 @@ try:
 
             # Cálculos comunes
             df_c["T. Adm desde FPP"] = df_c.apply(lambda r: calcular_dias_legajo(r.get("Fecha de Pedido de Preparación"), r.get("Fecha que el Gestor Retira Doc")), axis=1)
-            df_c["Auditoría Carga Legajo"] = df_c.apply(lambda r: auditar_carga_administrativa(r.get("Fecha de Pedido de Preparación"), r.get("Fecha que el Gestor Retira Doc")), axis=1)
             df_c["Días Inscripción"] = df_c.apply(lambda r: calcular_dias_habiles(r.get("Fecha que el Gestor Retira Doc"), r.get("Fecha de Patentamiento")), axis=1)
             df_c["Días Papeles"] = df_c.apply(lambda r: calcular_dias_habiles(r.get("Fecha de Patentamiento"), r.get("Fecha Disponibilidad Papeles")), axis=1)
             df_c["Lead Time Gestoría"] = df_c.apply(lambda r: calcular_dias_habiles(r.get("Fecha que el Gestor Retira Doc"), r.get("Fecha Disponibilidad Papeles")), axis=1)
@@ -1208,17 +1198,6 @@ try:
                 else:
                     df_kpi["Marca_Lim"] = "Otra"
 
-                # Métricas especiales de higiene de carga para Gestión Administrativa (FPP -> FGRD)
-                if col_kpi == "T. Adm desde FPP":
-                    conteo_aud = df_kpi["Auditoría Carga Legajo"].value_counts(normalize=True) * 100
-                    pct_dia = conteo_aud.get("⚡ En el día", 0)
-                    pct_atrasada = conteo_aud.get("🚨 Carga Atrasada", 0)
-
-                    c_aud1, c_aud2, _ = st.columns([2, 2, 4])
-                    c_aud1.success(f"⚡ **Gestión en el Día:** {pct_dia:.1f}%")
-                    c_aud2.error(f"🚨 **Cargas Atrasadas:** {pct_atrasada:.1f}%")
-                    st.markdown("<br>", unsafe_allow_html=True)
-
                 col_chart1, col_chart2 = st.columns(2)
 
                 # --- Gráfico 1: Tasa de Cumplimiento (Donut Interactivo) ---
@@ -1324,12 +1303,11 @@ try:
                 df_kpi_mostrar = df_kpi_mostrar.sort_values(by=col_kpi, ascending=False).reset_index(drop=True)
                 df_kpi_mostrar["Fecha_Entrega_Fmt"] = df_kpi_mostrar["Fecha de confirmacion de entrega"].dt.strftime("%d/%m/%Y")
 
-                cols_id = ["Vendedor", "Cliente", "Marca", "Chasis", "Fecha_Entrega_Fmt", "Auditoría Carga Legajo"]
+                cols_id = ["Vendedor", "Cliente", "Marca", "Chasis", "Fecha_Entrega_Fmt"]
                 cols_metricas = list(sla_config.keys())
                 cols_ok = [c for c in cols_id + cols_metricas if c in df_kpi_mostrar.columns]
 
                 mapeo_columnas_tabla = {c_name: c_data["label"] for c_name, c_data in sla_config.items()}
-                mapeo_columnas_tabla["Auditoría Carga Legajo"] = "Estado de Carga"
                 mapeo_columnas_tabla["Vendedor"] = "Asesor"
                 mapeo_columnas_tabla["Fecha_Entrega_Fmt"] = "Fecha Entrega"
                 df_kpi_renombrado = df_kpi_mostrar[cols_ok].rename(columns=mapeo_columnas_tabla)
@@ -1354,14 +1332,6 @@ try:
                                     estilos[idx] = 'background-color: #ffcccc; color: #990000; font-weight: bold;'
                                 elif pd.notna(val) and val <= c_data["sla"]:
                                     estilos[idx] = 'background-color: #ccffcc; color: #006600;'
-
-                    if "Estado de Carga" in row.index:
-                        idx_aud = row.index.get_loc("Estado de Carga")
-                        val_aud = str(row["Estado de Carga"])
-                        if "Atrasada" in val_aud:
-                            estilos[idx_aud] = 'background-color: #ffebcc; color: #cc6600; font-weight: bold;'
-                        elif "En el día" in val_aud:
-                            estilos[idx_aud] = 'color: #006600; font-weight: bold;'
 
                     return estilos
 
@@ -1391,7 +1361,6 @@ try:
                         asesor_cli = str(row_cli.get("Vendedor", "-")).strip()
                         marca_cli = str(row_cli.get("Marca", "-")).strip()
                         chasis_cli = str(row_cli.get("Chasis", "-")).strip()
-                        estado_carga_cli = str(row_cli.get("Auditoría Carga Legajo", "Sin datos"))
 
                         def armar_nodo_cliente(col_df, titulo_n):
                             c_data = sla_config[col_df]
@@ -1444,7 +1413,7 @@ try:
 
                             renderizar_linea_tiempo_horizontal(
                                 titulo_izq=f"{nom_cli} — {chasis_cli}",
-                                badge_der=f"{marca_cli} | Asesor: {asesor_cli} | {estado_carga_cli}",
+                                badge_der=f"{marca_cli} | Asesor: {asesor_cli}",
                                 nodos=nodos_cli
                             )
 
