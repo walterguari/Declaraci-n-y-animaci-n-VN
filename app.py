@@ -1009,10 +1009,10 @@ try:
 
             st.html(html_final)
 
-        # 5. CONFIGURACIONES DE LÍNEA DE TIEMPO POR CANAL
+        # 5. CONFIGURACIONES DE LÍNEA DE TIEMPO POR CANAL (OBJETIVOS SLA ACTUALIZADOS)
         SLA_CONFIG_T = {
             "T. Adm desde FF": {
-                "sla": 2, "icon": "🧾",
+                "sla": 1, "icon": "🧾",
                 "label": "Tiempo de Administración después de la fecha de facturación",
                 "f_ini": "Fecha de Facturacion", "f_fin": "Fecha de Pedido de Preparación",
                 "desc": "Mide los días hábiles desde la Fecha de Facturación (FF) hasta la Fecha de Pedido de Preparación (FPP)."
@@ -1024,7 +1024,7 @@ try:
                 "desc": "Mide los días hábiles entre la Fecha de Pedido de Preparación (FPP) y el Retiro de Documentación (FGRD)."
             },
             "T. Adm Total": {
-                "sla": 4, "icon": "🗂️",
+                "sla": 3, "icon": "🗂️",
                 "label": "Total Administrativo (FF ➔ FGRD)",
                 "f_ini": "Fecha de Facturacion", "f_fin": "Fecha que el Gestor Retira Doc",
                 "desc": "Mide el tiempo administrativo acumulado desde la Fecha de Facturación (FF) hasta que el Gestor retira la documentación (FGRD)."
@@ -1048,16 +1048,16 @@ try:
                 "desc": "Mide el tiempo total de gestión externa (Tiempo de Gestor), desde el retiro de documentación (FGRD) hasta la disponibilidad de papeles."
             },
             "Días USI": {
-                "sla": 2, "icon": "🚗",
+                "sla": 3, "icon": "🚗",
                 "label": "Tiempo de entrega",
                 "f_ini": "Fecha Disponibilidad Papeles", "f_fin": "Fecha de confirmacion de entrega",
                 "desc": "Mide el tiempo desde la Disponibilidad de Papeles hasta la Confirmación de Entrega al cliente."
             },
             "Lead Time Total": {
-                "sla": 9, "icon": "🏁",
+                "sla": 3, "icon": "🏁",
                 "label": "Lead Time Total (FF ➔ Entrega)",
                 "f_ini": "Fecha de Facturacion", "f_fin": "Fecha de confirmacion de entrega",
-                "desc": "Mide el ciclo completo del canal Tradicional desde la Facturación (FF) hasta la Confirmación de Entrega (Objetivo acumulado: 9 días)."
+                "desc": "Mide el ciclo completo del canal Tradicional desde la Facturación (FF) hasta la Confirmación de Entrega (Objetivo: 3 días)."
             }
         }
 
@@ -1087,16 +1087,16 @@ try:
                 "desc": "Mide el tiempo total de gestión externa (Tiempo de Gestor), desde el retiro de documentación (FGRD) hasta la disponibilidad de papeles."
             },
             "Días USI": {
-                "sla": 2, "icon": "🚗",
+                "sla": 3, "icon": "🚗",
                 "label": "Tiempo de entrega",
                 "f_ini": "Fecha Disponibilidad Papeles", "f_fin": "Fecha de confirmacion de entrega",
                 "desc": "Mide el tiempo desde la Disponibilidad de Papeles hasta la Confirmación de Entrega al cliente."
             },
             "Lead Time Total": {
-                "sla": 7, "icon": "🏁",
+                "sla": 8, "icon": "🏁",
                 "label": "Lead Time Total (FPP ➔ Entrega)",
                 "f_ini": "Fecha de Pedido de Preparación", "f_fin": "Fecha de confirmacion de entrega",
-                "desc": "Mide el ciclo completo de Plan de Ahorro desde el Pedido de Preparación (FPP) hasta la Confirmación de Entrega (Objetivo acumulado: 7 días)."
+                "desc": "Mide el ciclo completo de Plan de Ahorro desde el Pedido de Preparación (FPP) hasta la Confirmación de Entrega (Objetivo acumulado: 8 días)."
             }
         }
 
