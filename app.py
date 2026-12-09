@@ -26,6 +26,38 @@ TELEFONOS_ASESORES = {
     "OLMOS MARIO": "5493874854123"
 }
 
+# --- FERIADOS NACIONALES DE ARGENTINA (2025 - 2027) ---
+FERIADOS_NACIONALES_AR = np.array([
+    # 2025 (para tramos iniciados a fines de 2025 con entrega en 2026)
+    "2025-01-01", "2025-03-03", "2025-03-04", "2025-03-24", "2025-04-02",
+    "2025-04-18", "2025-05-01", "2025-05-25", "2025-06-16", "2025-06-20",
+    "2025-07-09", "2025-08-17", "2025-10-12", "2025-11-24", "2025-12-08",
+    "2025-12-25",
+    # 2026 (Feriados nacionales inamovibles, trasladables y Decreto 1103/2026)
+    "2026-01-01",  # Año Nuevo
+    "2026-02-16",  # Carnaval
+    "2026-02-17",  # Carnaval
+    "2026-03-24",  # Día Nacional de la Memoria por la Verdad y la Justicia
+    "2026-04-02",  # Día del Veterano y de los Caídos en la Guerra de Malvinas
+    "2026-04-03",  # Viernes Santo
+    "2026-05-01",  # Día del Trabajador
+    "2026-05-25",  # Día de la Revolución de Mayo
+    "2026-06-15",  # Paso a la Inmortalidad del Gral. Güemes (trasladado del 17/06)
+    "2026-06-20",  # Paso a la Inmortalidad del Gral. Belgrano
+    "2026-07-09",  # Día de la Independencia
+    "2026-08-17",  # Paso a la Inmortalidad del Gral. San Martín
+    "2026-10-12",  # Día del Respeto a la Diversidad Cultural
+    "2026-11-09",  # Feriado Nacional Visita Papal (Decreto 1103/2026)
+    "2026-11-23",  # Día de la Soberanía Nacional (trasladado del 20/11)
+    "2026-12-08",  # Día de la Inmaculada Concepción de María
+    "2026-12-25",  # Navidad
+    # 2027 (Ley 27.399)
+    "2027-01-01", "2027-02-08", "2027-02-09", "2027-03-24", "2027-03-26",
+    "2027-04-02", "2027-05-01", "2027-05-25", "2027-06-20", "2027-06-21",
+    "2027-07-09", "2027-08-16", "2027-10-11", "2027-11-20", "2027-12-08",
+    "2027-12-25"
+], dtype="datetime64[D]")
+
 # Columnas para la pestaña de Hand Over
 COLUMNAS_HO = [
     "Marca", "Vendedor", "Cliente", "Teléfono",
@@ -840,23 +872,25 @@ try:
             if "Marca" in df_t_base.columns and len(marca_panel) > 0:
                 df_t_base = df_t_base[df_t_base["Marca"].astype(str).str.strip().isin(marca_panel)]
 
-        # 3. FUNCIONES DE CÁLCULO DE DÍAS HÁBILES (LUNES A VIERNES)
+        # 3. FUNCIONES DE CÁLCULO DE DÍAS HÁBILES (LUNES A VIERNES SIN FERIADOS NACIONALES AR)
         def calcular_dias_habiles(start, end):
             if pd.isna(start) or pd.isna(end): return np.nan
             try:
-                s, e = pd.to_datetime(start), pd.to_datetime(end)
+                s = np.datetime64(pd.to_datetime(start).date(), "D")
+                e = np.datetime64(pd.to_datetime(end).date(), "D")
                 if s > e: return 0
-                return max(0, len(pd.bdate_range(s, e)) - 1)
+                return int(np.busday_count(s, e, holidays=FERIADOS_NACIONALES_AR))
             except: return np.nan
 
         def calcular_dias_legajo(start, end):
             if pd.isna(start) or pd.isna(end): return np.nan
             try:
-                s, e = pd.to_datetime(start), pd.to_datetime(end)
+                s = np.datetime64(pd.to_datetime(start).date(), "D")
+                e = np.datetime64(pd.to_datetime(end).date(), "D")
                 if s <= e:
-                    return max(0, len(pd.bdate_range(s, e)) - 1)
+                    return int(np.busday_count(s, e, holidays=FERIADOS_NACIONALES_AR))
                 else:
-                    return max(0, len(pd.bdate_range(e, s)) - 1)
+                    return int(np.busday_count(e, s, holidays=FERIADOS_NACIONALES_AR))
             except: return np.nan
 
         def fmt_fecha_corta(val):
