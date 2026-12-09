@@ -1054,10 +1054,10 @@ try:
                 "desc": "Mide el tiempo desde la Disponibilidad de Papeles hasta la Confirmación de Entrega al cliente."
             },
             "Lead Time Total": {
-                "sla": 3, "icon": "🏁",
+                "sla": 9, "icon": "🏁",
                 "label": "Lead Time Total (FF ➔ Entrega)",
                 "f_ini": "Fecha de Facturacion", "f_fin": "Fecha de confirmacion de entrega",
-                "desc": "Mide el ciclo completo del canal Tradicional desde la Facturación (FF) hasta la Confirmación de Entrega (Objetivo: 3 días)."
+                "desc": "Mide el ciclo completo del canal Tradicional desde la Facturación (FF) hasta la Confirmación de Entrega (Objetivo acumulado: 9 días)."
             }
         }
 
